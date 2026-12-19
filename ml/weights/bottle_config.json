@@ -1,0 +1,33 @@
+{
+  "category": "bottle",
+  "backbone": "mobilevitv2_100",
+  "img_size": 224,
+  "bottleneck_dim": 96,
+  "topk_pixels": 32,
+  "threshold": 0.5972488224506378,
+  "threshold_f1": 0.5849055647850037,
+  "threshold_youden": 0.609592080116272,
+  "map_norm_low": 0.043087661266326904,
+  "map_norm_high": 0.5814123749732971,
+  "score_min": 0.5710412859916687,
+  "score_max": 0.620556652545929,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "metrics": {
+    "image_auroc": 0.6416666666666667,
+    "pixel_auroc": 0.8517816438602139,
+    "best_f1": 0.7586206896551724,
+    "youden_j": 0.31666666666666665,
+    "best_train_loss": 0.31372790535291034,
+    "best_epoch": 12
+  },
+  "checkpoint_path": "E:\\final project\\ml\\weights\\bottle_mobilevitv2_100.pth"
+}

@@ -1,0 +1,46 @@
+# Dependencies & build outputs
+node_modules/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/*.tsbuildinfo
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Datasets (MVTec AD is CC BY-NC-SA 4.0 and large; mock/USB captures are generated locally)
+ml/data/
+ml/data_mock/
+ml/data_usb/
+
+# Model binary weights (keep *_config.json and *_benchmark.json tracked!)
+*.pth
+*.pt
+*.onnx
+*.engine
+*.trt
+
+# Runtime outputs, SQLite DB & generated validation strips
+outputs/
+ml/outputs/
+ml/outputs_*/
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

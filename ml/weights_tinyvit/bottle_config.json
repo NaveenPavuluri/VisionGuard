@@ -1,0 +1,33 @@
+{
+  "category": "bottle",
+  "backbone": "tiny_vit_5m_224",
+  "img_size": 224,
+  "bottleneck_dim": 96,
+  "topk_pixels": 32,
+  "threshold": 0.6175109148025513,
+  "threshold_f1": 0.6102355718612671,
+  "threshold_youden": 0.6247862577438354,
+  "map_norm_low": 0.021874714642763138,
+  "map_norm_high": 0.608367919921875,
+  "score_min": 0.6102355718612671,
+  "score_max": 0.6303339004516602,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "metrics": {
+    "image_auroc": 0.475,
+    "pixel_auroc": 0.9144859787161326,
+    "best_f1": 0.7058823529411765,
+    "youden_j": 0.31666666666666665,
+    "best_train_loss": 0.18646798034509024,
+    "best_epoch": 12
+  },
+  "checkpoint_path": "E:\\final project\\ml\\weights_tinyvit\\bottle_tiny_vit_5m_224.pth"
+}

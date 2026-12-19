@@ -1,0 +1,30 @@
+{
+  "available": true,
+  "category": "bottle",
+  "backbone": "mobilevitv2_100",
+  "img_size": 224,
+  "frames": 60,
+  "max_map_diff_fp32": 2.4e-07,
+  "max_score_diff_fp32": 4e-08,
+  "score_drift_int8_vs_fp32": 0.0,
+  "rows": [
+    {
+      "runtime": "PyTorch FP32",
+      "size_mb": 24.38,
+      "mean_latency_ms": 123.08,
+      "fps": 8.12
+    },
+    {
+      "runtime": "ONNX FP32",
+      "size_mb": 24.32,
+      "mean_latency_ms": 90.56,
+      "fps": 11.04
+    },
+    {
+      "runtime": "ONNX INT8",
+      "size_mb": 24.37,
+      "mean_latency_ms": 86.43,
+      "fps": 11.57
+    }
+  ]
+}

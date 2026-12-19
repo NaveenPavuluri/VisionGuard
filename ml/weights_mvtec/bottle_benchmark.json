@@ -1,0 +1,31 @@
+{
+  "available": true,
+  "category": "bottle",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "frames": 60,
+  "max_map_diff_fp32": 4.2e-07,
+  "max_score_diff_fp32": 1e-08,
+  "score_drift_int8_vs_fp32": 0.00021642,
+  "rows": [
+    {
+      "runtime": "PyTorch FP32",
+      "size_mb": 11.67,
+      "mean_latency_ms": 70.65,
+      "fps": 14.15
+    },
+    {
+      "runtime": "ONNX FP32",
+      "size_mb": 12.1,
+      "mean_latency_ms": 50.38,
+      "fps": 19.85
+    },
+    {
+      "runtime": "ONNX INT8",
+      "size_mb": 4.16,
+      "mean_latency_ms": 77.27,
+      "fps": 12.94
+    }
+  ]
+}

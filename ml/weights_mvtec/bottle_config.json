@@ -1,0 +1,54 @@
+{
+  "category": "bottle",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "method": "patchcore_memory_bank",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "coreset_size": 2048,
+  "topk_score": 16,
+  "threshold": 0.0292,
+  "threshold_f1": 0.03436443209648132,
+  "threshold_youden": 0.03436443209648132,
+  "map_norm_low": 0.0026546837761998177,
+  "map_norm_high": 0.09867681562900543,
+  "score_min": 0.01435287855565548,
+  "score_max": 0.15423186123371124,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "metrics": {
+    "image_auroc": 1.0,
+    "pixel_auroc": 0.9858,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "best_f1": 1.0,
+    "int8_image_auroc": 1.0,
+    "int8_best_f1": 1.0,
+    "confusion_matrix": [
+      [
+        20,
+        0
+      ],
+      [
+        0,
+        63
+      ]
+    ],
+    "per_defect": {
+      "broken_large": "20/20 DEFECT",
+      "broken_small": "22/22 DEFECT",
+      "contamination": "21/21 DEFECT",
+      "good": "20/20 PASS"
+    },
+    "fit_seconds": 52.0
+  },
+  "threshold_midpoint": 0.0292
+}
