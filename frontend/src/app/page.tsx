@@ -1,85 +1,76 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
-  CheckCircle2,
-  FileUp,
-  Info,
+  Activity,
+  Camera,
+  CameraOff,
+  Cpu,
+  HardDrive,
+  History,
+  Layers,
+  Plus,
   ScanSearch,
   Search,
-  Upload,
+  Sparkles,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
-import { HeatmapLegend, ScoreMeter } from "@/components/ScoreMeter";
+import { LiveCameraCard } from "@/components/LiveCameraCard";
+import { InspectionViewer } from "@/components/InspectionViewer";
+import { TrainProductModal } from "@/components/TrainProductModal";
 import {
   BenchmarkBarChart,
   ScoreTrendChart,
   TelemetryChart,
 } from "@/components/ChartsPanel";
 import {
-  API_BASE,
   WS_URL,
   fetchJSON,
   formatTime,
-  fullImageUrl,
   type AnalyticsResponse,
   type BenchmarkResponse,
   type HealthResponse,
   type InspectionRecord,
   type InspectionStatus,
   type MetricsResponse,
+  type ProductInfo,
+  type ProductsResponse,
   type SampleItem,
 } from "@/lib/api";
 
-type TabId = "overview" | "inspect" | "analytics" | "history" | "device";
+type TabId = "inspect" | "history" | "system";
 
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: "overview", label: "Overview" },
-  { id: "inspect", label: "Check an Image" },
-  { id: "analytics", label: "Accuracy & Speed" },
-  { id: "history", label: "History" },
-  { id: "device", label: "Laptop Health" },
+const TABS: Array<{ id: TabId; label: string; icon: typeof ScanSearch }> = [
+  { id: "inspect", label: "Live Inspect", icon: ScanSearch },
+  { id: "history", label: "History", icon: History },
+  { id: "system", label: "System", icon: Activity },
 ];
 
-const VERDICT_HEADLINES: Record<InspectionStatus, string> = {
-  PASS: "Looks Good — No Damage Found",
-  DEFECT: "Defect Found — Inspect Highlighted Area",
-  UNCERTAIN: "Not Sure — Please Check Manually",
-};
-
-function friendlyRuntime(label: string): string {
-  if (label === "ONNX FP32") return "Standard (ONNX FP32)";
-  if (label === "ONNX INT8") return "Compact (ONNX INT8)";
-  if (label === "PyTorch FP32") return "Original (PyTorch)";
-  return label;
+function formatSource(source: string): string {
+  const map: Record<string, string> = {
+    usb_camera: "USB Camera",
+    webcam: "Live Stream",
+    upload: "Upload",
+    edge_folder: "Folder Stream",
+    sample: "Sample",
+  };
+  return map[source] || source;
 }
 
-function friendlySource(source: string): string {
-  if (source === "usb_camera") return "USB Camera";
-  if (source === "webcam") return "Camera";
-  if (source === "upload") return "Uploaded";
-  if (source === "edge_folder") return "Folder Stream";
-  if (source === "sample") return "Test Sample";
-  return source;
-}
-
-function formatDefectLabel(label?: string | null): string {
-  if (!label) return "";
-  return label.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-export default function VisionGuardDashboard() {
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
+export default function VisionGuardPage() {
+  const [activeTab, setActiveTab] = useState<TabId>("inspect");
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
   const [results, setResults] = useState<InspectionRecord[]>([]);
-  const [totalResults, setTotalResults] = useState(0);
   const [metrics, setMetrics] = useState<MetricsResponse | null>(null);
   const [benchmark, setBenchmark] = useState<BenchmarkResponse | null>(null);
   const [samples, setSamples] = useState<SampleItem[]>([]);
+  const [products, setProducts] = useState<ProductInfo[]>([]);
   const [selected, setSelected] = useState<InspectionRecord | null>(null);
 
+  const [streaming, setStreaming] = useState(false);
+  const [trainModalOpen, setTrainModalOpen] = useState(false);
+  const [intervalSec, setIntervalSec] = useState(2);
   const [wsConnected, setWsConnected] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState(false);
@@ -87,30 +78,30 @@ export default function VisionGuardDashboard() {
 
   const [historyFilter, setHistoryFilter] = useState<"ALL" | InspectionStatus>("ALL");
   const [searchTerm, setSearchTerm] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refreshAll = useCallback(async () => {
     try {
-      const [h, a, r, m, b, s] = await Promise.all([
+      const [h, a, r, m, b, s, p] = await Promise.all([
         fetchJSON<HealthResponse>("/health"),
         fetchJSON<AnalyticsResponse>("/analytics"),
         fetchJSON<{ total: number; items: InspectionRecord[] }>("/results?limit=80"),
         fetchJSON<MetricsResponse>("/metrics?limit=40"),
         fetchJSON<BenchmarkResponse>("/model/benchmark"),
         fetchJSON<{ samples: SampleItem[] }>("/samples"),
+        fetchJSON<ProductsResponse>("/products"),
       ]);
       setHealth(h);
       setAnalytics(a);
       setResults(r.items);
-      setTotalResults(r.total);
       setMetrics(m);
       setBenchmark(b);
       setSamples(s.samples);
+      setProducts(p.products);
       setSelected((prev) => prev || r.items[0] || null);
       setApiError(null);
     } catch (err) {
       setApiError(
-        err instanceof Error ? err.message : "Could not reach VisionGuard API."
+        err instanceof Error ? err.message : "Could not connect to VisionGuard API."
       );
     }
   }, []);
@@ -144,7 +135,6 @@ export default function VisionGuardDashboard() {
                 rec,
                 ...prev.filter((x) => x.inspection_id !== rec.inspection_id),
               ]);
-              setTotalResults((prev) => prev + 1);
               setSelected(rec);
               fetchJSON<AnalyticsResponse>("/analytics")
                 .then(setAnalytics)
@@ -163,7 +153,7 @@ export default function VisionGuardDashboard() {
               setHealth((prev) => (prev ? { ...prev, model: msg.payload } : prev));
             }
           } catch {
-            /* ignore malformed frames */
+            /* ignore malformed frame */
           }
         };
       } catch {
@@ -179,13 +169,13 @@ export default function VisionGuardDashboard() {
     };
   }, []);
 
-  const handleUpload = async (file: File) => {
+  const handleCaptureFrame = useCallback(async (blob: Blob) => {
     setInspecting(true);
     setApiError(null);
     try {
       const form = new FormData();
-      form.append("file", file);
-      form.append("source", "upload");
+      form.append("file", blob, `stream-${Date.now()}.jpg`);
+      form.append("source", "webcam");
       form.append("device_id", "LAPTOP-LOCAL");
       form.append("product_id", "PRODUCT-001");
       const rec = await fetchJSON<InspectionRecord>("/detect", {
@@ -193,15 +183,22 @@ export default function VisionGuardDashboard() {
         body: form,
       });
       setSelected(rec);
-      await refreshAll();
+      setResults((prev) => [
+        rec,
+        ...prev.filter((x) => x.inspection_id !== rec.inspection_id),
+      ]);
+      fetchJSON<AnalyticsResponse>("/analytics")
+        .then(setAnalytics)
+        .catch(() => {});
     } catch (err) {
-      setApiError(err instanceof Error ? err.message : "Upload inspection failed.");
+      setApiError(err instanceof Error ? err.message : "Frame inspection failed.");
     } finally {
       setInspecting(false);
     }
-  };
+  }, []);
 
   const handleRunSample = async (samplePath: string) => {
+    if (!samplePath) return;
     setInspecting(true);
     setApiError(null);
     try {
@@ -211,6 +208,7 @@ export default function VisionGuardDashboard() {
         body: JSON.stringify({ sample_path: samplePath }),
       });
       setSelected(rec);
+      setActiveTab("inspect");
       await refreshAll();
     } catch (err) {
       setApiError(err instanceof Error ? err.message : "Sample inspection failed.");
@@ -229,7 +227,23 @@ export default function VisionGuardDashboard() {
       });
       await refreshAll();
     } catch (err) {
-      setApiError(err instanceof Error ? err.message : "Failed to switch mode.");
+      setApiError(err instanceof Error ? err.message : "Failed to switch runtime.");
+    } finally {
+      setSwitchingRuntime(false);
+    }
+  };
+
+  const handleSelectProduct = async (category: string) => {
+    setSwitchingRuntime(true);
+    try {
+      await fetchJSON("/products/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category }),
+      });
+      await refreshAll();
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : "Failed to switch product.");
     } finally {
       setSwitchingRuntime(false);
     }
@@ -255,834 +269,392 @@ export default function VisionGuardDashboard() {
   const featured = selected || results[0] || null;
   const benchmarkRows = benchmark?.benchmark?.rows ?? [];
 
-  const isRowActiveRuntime = (runtimeLabel: string) => {
-    const active = model?.active_runtime?.toUpperCase();
-    if (!active) return false;
-    return runtimeLabel.toUpperCase() === `ONNX ${active}`;
-  };
-
   const tm = model?.training_metrics as Record<string, unknown> | undefined;
   const imageAuroc =
     typeof tm?.image_auroc === "number" ? (tm.image_auroc as number) : null;
   const pixelAuroc =
     typeof tm?.pixel_auroc === "number" ? (tm.pixel_auroc as number) : null;
   const bestF1 = typeof tm?.best_f1 === "number" ? (tm.best_f1 as number) : null;
-  const accuracy = typeof tm?.accuracy === "number" ? (tm.accuracy as number) : null;
-  const perDefect =
-    tm?.per_defect && typeof tm.per_defect === "object"
-      ? (tm.per_defect as Record<string, string>)
-      : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-vg-bg text-vg-ink">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) handleUpload(f);
-          e.target.value = "";
-        }}
-      />
-
-      {/* Header */}
-      <header className="bg-vg-surface border-b border-vg-border/60 sticky top-0 z-20">
-        <div className="max-w-[1320px] mx-auto px-6 py-3 flex items-center justify-between gap-5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-vg-primary flex items-center justify-center shrink-0">
-              <ScanSearch className="w-5 h-5 text-white" aria-hidden="true" />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <h1 className="font-headline text-[20px] font-semibold leading-tight tracking-[-0.15px] text-vg-ink">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+      {/* Top Navigation */}
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 h-14">
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
+                <ScanSearch className="h-4 w-4" />
+              </div>
+              <span className="text-sm font-semibold tracking-tight text-slate-900">
                 VisionGuard
-              </h1>
-              <p className="font-body text-xs text-vg-muted truncate">
-                AI Product Defect Checker · Runs locally on your laptop
-              </p>
+              </span>
             </div>
+
+            <nav className="flex items-center gap-1">
+              {TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? "bg-slate-100 text-slate-900"
+                        : "text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
 
-          <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  aria-current={active ? "page" : undefined}
-                  className={`px-3 py-1.5 rounded-lg font-body text-sm font-medium whitespace-nowrap transition-colors duration-150 ${
-                    active
-                      ? "bg-vg-surfaceLow text-vg-primary"
-                      : "text-vg-muted hover:text-vg-ink hover:bg-vg-surfaceLow"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
+          <div className="flex items-center gap-2.5">
+            {/* Product Selector + Train New Product */}
+            <div className="hidden sm:flex items-center gap-1.5">
+              <select
+                aria-label="Active product model"
+                value={model?.category || "bottle"}
+                disabled={switchingRuntime}
+                onChange={(e) => handleSelectProduct(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              >
+                {products.length === 0 ? (
+                  <option value={model?.category || "bottle"}>
+                    {model?.category || "Bottle"}
+                  </option>
+                ) : (
+                  products.map((p) => (
+                    <option key={p.category} value={p.category}>
+                      {p.display_name}
+                    </option>
+                  ))
+                )}
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setStreaming(false);
+                  setTrainModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                title="Train a new industrial product from live camera"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Train Product
+              </button>
+            </div>
 
-          <div className="shrink-0">
-            <span
-              role="status"
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
-                wsConnected
-                  ? "bg-vg-passBg text-vg-passInk"
-                  : "bg-vg-defectBg text-vg-defectInk"
+            {/* Live WS status */}
+            <div className="hidden lg:flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  wsConnected ? "bg-emerald-500" : "bg-slate-400"
+                }`}
+              />
+              {wsConnected ? "Connected" : "Offline"}
+            </div>
+
+            {/* Runtime Switcher */}
+            {model && model.available_runtimes.length > 0 && (
+              <div className="hidden md:flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-medium">
+                {model.available_runtimes.map((rt) => {
+                  const active = model.active_runtime === rt;
+                  return (
+                    <button
+                      key={rt}
+                      type="button"
+                      disabled={switchingRuntime}
+                      onClick={() => handleSwitchRuntime(rt)}
+                      className={`rounded-md px-2 py-1 uppercase transition-colors ${
+                        active
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-500 hover:text-slate-900"
+                      }`}
+                    >
+                      {rt}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("inspect");
+                setStreaming((s) => !s);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium text-white transition-colors ${
+                streaming
+                  ? "bg-rose-600 hover:bg-rose-700"
+                  : "bg-slate-900 hover:bg-slate-800"
               }`}
             >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  wsConnected ? "bg-vg-pass" : "bg-vg-defect"
-                }`}
-                aria-hidden="true"
-              />
-              {wsConnected ? "Connected Live" : "Disconnected"}
-            </span>
+              {streaming ? (
+                <>
+                  <CameraOff className="h-3.5 w-3.5" />
+                  Stop Stream
+                </>
+              ) : (
+                <>
+                  <Camera className="h-3.5 w-3.5" />
+                  Start Stream
+                </>
+              )}
+            </button>
           </div>
-        </div>
-
-        <div className="md:hidden px-4 pb-2 flex items-center gap-1 overflow-x-auto">
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                  active
-                    ? "bg-vg-surfaceLow text-vg-primary"
-                    : "text-vg-muted hover:text-vg-ink"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[1320px] mx-auto px-6 py-5 flex flex-col gap-4">
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 py-6 space-y-6">
         {apiError && (
-          <div className="rounded-xl border border-vg-defect/30 bg-vg-defectBg/70 px-4 py-2.5 text-xs text-vg-defectInk flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>
-              Backend connection notice: {apiError} (API: <code>{API_BASE}</code>)
-            </span>
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800 flex items-center justify-between">
+            <span>{apiError}</span>
+            <button
+              type="button"
+              onClick={refreshAll}
+              className="underline hover:no-underline ml-4"
+            >
+              Retry
+            </button>
           </div>
         )}
 
-        {/* OVERVIEW TAB */}
-        {activeTab === "overview" && (
-          <>
-            {/* Plain-English 5-Card Summary */}
-            <section
-              aria-label="Inspection Summary"
-              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 items-stretch"
-            >
-              <MetricCard
-                label="Total Checked"
-                value={String(analytics?.total ?? 0)}
-                hint="Items scanned so far"
-              />
-              <MetricCard
-                label="Passed (Good)"
-                value={String(analytics?.pass_count ?? 0)}
-                hint="No damage found"
-                valueClass="text-vg-pass"
-              />
-              <MetricCard
-                label="Defects Found"
-                value={String(analytics?.defect_count ?? 0)}
-                hint="Damaged / rejected"
-                valueClass="text-vg-defect"
-              />
-              <MetricCard
-                label="Needs Review"
-                value={String(analytics?.uncertain_count ?? 0)}
-                hint="Close to cutoff — check by eye"
-                valueClass="text-vg-uncertain"
-              />
-              <MetricCard
-                label="Check Speed"
-                value={`${(analytics?.avg_inference_ms ?? 0).toFixed(0)} ms`}
-                hint="Avg time per image"
-              />
-            </section>
+        {/* LIVE INSPECT TAB */}
+        {activeTab === "inspect" && (
+          <div className="space-y-6">
+            {/* Compact KPI Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="text-xs text-slate-500">Total Checked</div>
+                <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+                  {analytics?.total ?? 0}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="text-xs text-slate-500">Pass Rate</div>
+                <div className="mt-1 text-2xl font-semibold tracking-tight text-emerald-600 tabular-nums">
+                  {analytics ? `${analytics.pass_rate.toFixed(1)}%` : "—"}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="text-xs text-slate-500">Defects Found</div>
+                <div className="mt-1 text-2xl font-semibold tracking-tight text-rose-600 tabular-nums">
+                  {analytics?.defect_count ?? 0}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="text-xs text-slate-500">Avg Speed</div>
+                <div className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+                  {analytics && analytics.avg_inference_ms > 0
+                    ? `${analytics.avg_inference_ms.toFixed(1)} ms`
+                    : "—"}
+                </div>
+              </div>
+            </div>
 
-            {/* Quick Actions & Model Mode Switcher */}
-            <section
-              aria-label="Quick Actions"
-              className="bg-vg-surface border border-vg-border/70 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-4"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={inspecting}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-vg-primary text-white text-sm font-medium hover:bg-vg-primaryHover transition-colors duration-150 disabled:opacity-50"
-                >
-                  <FileUp className="w-4 h-4" aria-hidden="true" />
-                  {inspecting ? "Checking..." : "Upload Image"}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={inspecting || !goodSample}
-                  onClick={() => goodSample && handleRunSample(goodSample.sample_path)}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-vg-surface border border-vg-border text-vg-ink text-sm font-medium hover:bg-vg-surfaceLow transition-colors duration-150 disabled:opacity-50"
-                >
-                  <CheckCircle2 className="w-4 h-4 text-vg-pass" aria-hidden="true" />
-                  Try a Good Bottle
-                </button>
-
-                <button
-                  type="button"
-                  disabled={inspecting || !defectSample}
-                  onClick={() =>
-                    defectSample && handleRunSample(defectSample.sample_path)
-                  }
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-vg-surface border border-vg-border text-vg-ink text-sm font-medium hover:bg-vg-surfaceLow transition-colors duration-150 disabled:opacity-50"
-                >
-                  <AlertTriangle className="w-4 h-4 text-vg-defect" aria-hidden="true" />
-                  Try a Broken Bottle
-                </button>
+            {/* Side-by-Side: Live Camera + AI Result */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-6">
+                <LiveCameraCard
+                  streaming={streaming}
+                  intervalSec={intervalSec}
+                  inspecting={inspecting}
+                  onToggleStream={setStreaming}
+                  onIntervalChange={setIntervalSec}
+                  onCaptureFrame={handleCaptureFrame}
+                />
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-vg-muted">Model Mode</span>
-                <div
-                  className="inline-flex items-center p-1 rounded-lg bg-vg-surfaceLow border border-vg-border/60"
-                  role="group"
-                  aria-label="Model Mode"
-                >
-                  {(["fp32", "int8"] as const).map((rt) => {
-                    const isActive = model?.active_runtime === rt;
-                    const available = model?.available_runtimes?.includes(rt);
+              <div className="lg:col-span-6">
+                <InspectionViewer record={featured} />
+              </div>
+            </div>
+
+            {/* Recent Detections & Quick Sample Test */}
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Recent Detections
+                </span>
+
+                <div className="flex items-center gap-2">
+                  {goodSample && (
+                    <button
+                      type="button"
+                      disabled={inspecting}
+                      onClick={() => handleRunSample(goodSample.sample_path)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3 w-3 text-emerald-600" />
+                      Test Good
+                    </button>
+                  )}
+                  {defectSample && (
+                    <button
+                      type="button"
+                      disabled={inspecting}
+                      onClick={() => handleRunSample(defectSample.sample_path)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3 w-3 text-rose-600" />
+                      Test Defect
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("history")}
+                    className="text-xs font-medium text-blue-600 hover:text-blue-700 ml-1"
+                  >
+                    View all
+                  </button>
+                </div>
+              </div>
+
+              {results.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">
+                  No detections yet. Start the live stream above to begin inspecting.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:gap-px bg-slate-100">
+                  {results.slice(0, 8).map((row) => {
+                    const isSelected = featured?.inspection_id === row.inspection_id;
                     return (
                       <button
-                        key={rt}
+                        key={row.inspection_id}
                         type="button"
-                        title={
-                          rt === "fp32"
-                            ? "Standard (FP32) — fastest on this laptop"
-                            : "Compact (INT8) — 66% smaller file size"
-                        }
-                        disabled={switchingRuntime || !available}
-                        onClick={() => handleSwitchRuntime(rt)}
-                        className={`px-3 py-1 rounded-md text-xs transition-colors duration-150 disabled:opacity-40 ${
-                          isActive
-                            ? "bg-vg-surface text-vg-primary border border-vg-border/60 shadow-sm font-semibold"
-                            : "text-vg-muted hover:text-vg-ink"
+                        onClick={() => setSelected(row)}
+                        className={`p-3 text-left flex items-center justify-between gap-2 transition-colors ${
+                          isSelected
+                            ? "bg-blue-50/60"
+                            : "bg-white hover:bg-slate-50"
                         }`}
                       >
-                        {rt === "fp32" ? "Standard (FP32)" : "Compact (INT8)"}
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-slate-900 truncate">
+                            {row.inspection_id}
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                            {formatSource(row.source)} · {formatTime(row.timestamp)}
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <StatusBadge status={row.status} />
+                          <span className="font-mono text-[10px] text-slate-500 tabular-nums">
+                            {row.anomaly_score.toFixed(3)}
+                          </span>
+                        </div>
                       </button>
                     );
                   })}
                 </div>
-              </div>
-            </section>
-
-            {/* Featured Inspection Result */}
-            <article className="bg-vg-surface border border-vg-border/60 rounded-xl p-5 shadow-sm flex flex-col gap-4">
-              {featured ? (
-                <>
-                  <header className="flex flex-wrap items-center justify-between gap-4 border-b border-vg-border/40 pb-3">
-                    <div className="flex flex-col gap-1">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <StatusBadge status={featured.status} size="lg" />
-                        <h2 className="font-headline text-lg font-semibold text-vg-ink">
-                          {VERDICT_HEADLINES[featured.status]}
-                        </h2>
-                      </div>
-                      <p className="text-xs text-vg-muted">
-                        Scan <span className="font-mono">{featured.inspection_id}</span> ·{" "}
-                        {friendlySource(featured.source)} · checked in{" "}
-                        <span className="font-mono">{featured.inference_ms.toFixed(0)} ms</span>
-                        {featured.label_hint
-                          ? ` · Real label: ${formatDefectLabel(featured.label_hint)}`
-                          : ""}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-5 text-right">
-                      <div>
-                        <div className="text-[11px] font-medium text-vg-muted">
-                          Damage Score <span className="opacity-75">(lower = better)</span>
-                        </div>
-                        <div
-                          className={`font-mono text-xl font-bold tabular-nums ${
-                            featured.status === "DEFECT"
-                              ? "text-vg-defect"
-                              : featured.status === "UNCERTAIN"
-                                ? "text-vg-uncertain"
-                                : "text-vg-pass"
-                          }`}
-                        >
-                          {featured.anomaly_score.toFixed(4)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-medium text-vg-muted">
-                          Cutoff Limit <span className="opacity-75">(above = defect)</span>
-                        </div>
-                        <div className="font-mono text-xl font-bold text-vg-ink tabular-nums">
-                          {featured.threshold.toFixed(4)}
-                        </div>
-                      </div>
-                    </div>
-                  </header>
-
-                  {/* Side-by-side images + Heatmap color guide */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-xs font-semibold text-vg-ink">
-                        1. Camera / Original Photo
-                      </span>
-                      <div className="rounded-lg border border-vg-border/60 bg-vg-surfaceLow overflow-hidden h-[250px] flex items-center justify-center">
-                        <img
-                          src={fullImageUrl(featured.original_url)}
-                          alt={`Original input ${featured.inspection_id}`}
-                          className="h-full w-full object-contain"
-                        />
-                      </div>
-                      <p className="text-[11px] text-vg-muted">
-                        Exact photo received by the AI before checking.
-                      </p>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-xs font-semibold text-vg-ink">
-                        2. Where the AI Found Damage (Heatmap)
-                      </span>
-                      <div className="rounded-lg border border-vg-border/60 bg-vg-surfaceLow overflow-hidden h-[250px] flex items-center justify-center">
-                        <img
-                          src={fullImageUrl(featured.heatmap_url)}
-                          alt={`Damage heatmap overlay ${featured.inspection_id}`}
-                          className="h-full w-full object-contain"
-                        />
-                      </div>
-                      <HeatmapLegend />
-                    </div>
-                  </div>
-
-                  {/* Visual Score Meter */}
-                  <ScoreMeter
-                    score={featured.anomaly_score}
-                    threshold={featured.threshold}
-                    uncertainLow={featured.uncertain_low}
-                    uncertainHigh={featured.uncertain_high}
-                    status={featured.status}
-                  />
-                </>
-              ) : (
-                <div className="py-12 text-center text-sm text-vg-muted">
-                  Click <strong>Upload Image</strong> or <strong>Try a Broken Bottle</strong> above to see your first check.
-                </div>
               )}
-            </article>
-
-            {/* Bottom Row: Plain-English Speed Table & Recent Checks */}
-            <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-              <article className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 flex flex-col gap-2 h-full">
-                <header className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-headline text-base font-semibold text-vg-ink">
-                      Speed Comparison (Your Laptop CPU)
-                    </h3>
-                    <p className="text-[11px] text-vg-muted">
-                      Smaller file saves disk · Lower ms &amp; higher FPS = faster checking
-                    </p>
-                  </div>
-                </header>
-
-                <div className="w-full overflow-x-auto flex-1">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-vg-border/70">
-                        <th className="py-2 pr-3 text-xs font-medium text-vg-muted">
-                          Mode
-                        </th>
-                        <th className="py-2 px-3 text-xs font-medium text-vg-muted text-right">
-                          File Size
-                        </th>
-                        <th className="py-2 px-3 text-xs font-medium text-vg-muted text-right">
-                          Time / Image
-                        </th>
-                        <th className="py-2 pl-3 text-xs font-medium text-vg-muted text-right">
-                          Images / Sec
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-vg-border/40">
-                      {benchmarkRows.map((row) => {
-                        const active = isRowActiveRuntime(row.runtime);
-                        return (
-                          <tr
-                            key={row.runtime}
-                            className={active ? "bg-vg-surfaceLow/70" : ""}
-                          >
-                            <td
-                              className={`py-2.5 pr-3 text-sm ${
-                                active ? "text-vg-primary font-semibold" : "text-vg-ink"
-                              }`}
-                            >
-                              {friendlyRuntime(row.runtime)}
-                              {active && (
-                                <span className="ml-2 text-[10px] uppercase px-1.5 py-0.5 rounded bg-vg-primary/10 text-vg-primary font-semibold">
-                                  Active
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-xs text-vg-muted text-right tabular-nums">
-                              {row.size_mb.toFixed(2)} MB
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-xs text-vg-ink text-right tabular-nums">
-                              {row.mean_latency_ms.toFixed(1)} ms
-                            </td>
-                            <td
-                              className={`py-2.5 pl-3 font-mono text-xs text-right tabular-nums ${
-                                active ? "text-vg-pass font-bold" : "text-vg-muted"
-                              }`}
-                            >
-                              {row.fps.toFixed(1)} FPS
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-
-              <article className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 flex flex-col gap-2 h-full">
-                <header className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-headline text-base font-semibold text-vg-ink">
-                      Recent Scans
-                    </h3>
-                    <p className="text-[11px] text-vg-muted">
-                      Click any row to view its photo and heatmap above
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("history")}
-                    className="text-xs font-semibold text-vg-primary hover:underline"
-                  >
-                    See all ({totalResults})
-                  </button>
-                </header>
-
-                <div className="w-full overflow-x-auto flex-1">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-vg-border/70">
-                        <th className="py-2 pr-3 text-xs font-medium text-vg-muted">
-                          Scan ID
-                        </th>
-                        <th className="py-2 px-3 text-xs font-medium text-vg-muted">
-                          Result
-                        </th>
-                        <th className="py-2 px-3 text-xs font-medium text-vg-muted text-right">
-                          Damage Score
-                        </th>
-                        <th className="py-2 pl-3 text-xs font-medium text-vg-muted text-right">
-                          Time Taken
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-vg-border/40">
-                      {results.slice(0, 4).map((row) => {
-                        const isSel =
-                          featured?.inspection_id === row.inspection_id;
-                        return (
-                          <tr
-                            key={row.inspection_id}
-                            onClick={() => setSelected(row)}
-                            className={`cursor-pointer transition-colors duration-150 ${
-                              isSel ? "bg-vg-surfaceLow/70" : "hover:bg-vg-surfaceLow/40"
-                            }`}
-                          >
-                            <td className="py-2.5 pr-3 font-mono text-xs text-vg-ink tabular-nums">
-                              {row.inspection_id}
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <StatusBadge status={row.status} />
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-xs text-vg-ink text-right tabular-nums">
-                              {row.anomaly_score.toFixed(4)}
-                            </td>
-                            <td className="py-2.5 pl-3 font-mono text-xs text-vg-muted text-right tabular-nums">
-                              {row.inference_ms.toFixed(0)} ms
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-            </section>
-          </>
-        )}
-
-        {/* CHECK AN IMAGE TAB */}
-        {activeTab === "inspect" && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="flex flex-col gap-4">
-              <div className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 space-y-3">
-                <h2 className="font-headline text-base font-semibold">
-                  Upload Your Own Photo
-                </h2>
-                <button
-                  type="button"
-                  disabled={inspecting}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full py-8 px-4 rounded-lg border-2 border-dashed border-vg-border hover:border-vg-primary bg-vg-surfaceLow/50 hover:bg-vg-surfaceLow transition flex flex-col items-center gap-2 text-center disabled:opacity-50"
-                >
-                  <Upload className="w-6 h-6 text-vg-primary" />
-                  <span className="text-sm font-medium text-vg-ink">
-                    {inspecting ? "Checking photo..." : "Click to choose a photo"}
-                  </span>
-                  <span className="text-xs text-vg-muted">PNG, JPG, or BMP</span>
-                </button>
-              </div>
-
-              <div className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 space-y-3">
-                <div>
-                  <h2 className="font-headline text-base font-semibold">
-                    Try Real Test Bottles ({samples.length})
-                  </h2>
-                  <p className="text-xs text-vg-muted">
-                    Green = actually good · Red = actually damaged
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-2 max-h-[380px] overflow-y-auto pr-1">
-                  {samples.map((s) => (
-                    <button
-                      key={s.sample_path}
-                      type="button"
-                      disabled={inspecting}
-                      onClick={() => handleRunSample(s.sample_path)}
-                      className={`text-left px-3 py-2 rounded-lg border text-xs transition disabled:opacity-50 ${
-                        s.label === "good"
-                          ? "bg-vg-passBg/50 border-vg-pass/25 hover:bg-vg-passBg text-vg-passInk"
-                          : "bg-vg-defectBg/50 border-vg-defect/25 hover:bg-vg-defectBg text-vg-defectInk"
-                      }`}
-                    >
-                      <div className="font-semibold text-[11px]">
-                        {formatDefectLabel(s.label)}
-                      </div>
-                      <div className="truncate font-mono opacity-80">{s.filename}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-2 bg-vg-surface border border-vg-border/70 rounded-xl p-5 shadow-sm flex flex-col gap-5">
-              {featured ? (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-vg-border/40 pb-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <StatusBadge status={featured.status} size="lg" />
-                        <h2 className="font-headline text-lg font-semibold text-vg-ink">
-                          {VERDICT_HEADLINES[featured.status]}
-                        </h2>
-                      </div>
-                      <p className="text-xs text-vg-muted mt-1">
-                        {featured.inspection_id} · {featured.image_filename} ·{" "}
-                        {friendlySource(featured.source)} · {formatTime(featured.timestamp)}
-                        {featured.label_hint
-                          ? ` · Real label: ${formatDefectLabel(featured.label_hint)}`
-                          : ""}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-semibold text-vg-ink">
-                        1. Camera / Original Photo
-                      </div>
-                      <div className="rounded-lg border border-vg-border/60 bg-vg-surfaceLow overflow-hidden aspect-square flex items-center justify-center">
-                        <img
-                          src={fullImageUrl(featured.original_url)}
-                          alt="Original inspection input"
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-1.5">
-                      <div className="text-xs font-semibold text-vg-ink">
-                        2. Damage Heatmap Overlay
-                      </div>
-                      <div className="rounded-lg border border-vg-border/60 bg-vg-surfaceLow overflow-hidden aspect-square flex items-center justify-center">
-                        <img
-                          src={fullImageUrl(featured.heatmap_url)}
-                          alt="Anomaly localization heatmap"
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                      <HeatmapLegend />
-                    </div>
-                  </div>
-
-                  <ScoreMeter
-                    score={featured.anomaly_score}
-                    threshold={featured.threshold}
-                    uncertainLow={featured.uncertain_low}
-                    uncertainHigh={featured.uncertain_high}
-                    status={featured.status}
-                  />
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                    <SubMetric
-                      label="Damage Score"
-                      hint="Lower = cleaner"
-                      value={featured.anomaly_score.toFixed(4)}
-                    />
-                    <SubMetric
-                      label="Cutoff Limit"
-                      hint="Above = defect"
-                      value={featured.threshold.toFixed(4)}
-                    />
-                    <SubMetric
-                      label="AI Certainty"
-                      hint="Distance from cutoff"
-                      value={`${(featured.confidence * 100).toFixed(0)}%`}
-                    />
-                    <SubMetric
-                      label="Check Time"
-                      hint="Speed of AI scan"
-                      value={`${featured.inference_ms.toFixed(0)} ms`}
-                    />
-                  </div>
-                </>
-              ) : (
-                <div className="py-20 text-center text-sm text-vg-muted">
-                  Choose a bottle on the left or upload a photo to inspect it.
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ACCURACY & SPEED TAB */}
-        {activeTab === "analytics" && (
-          <div className="flex flex-col gap-5">
-            {/* Plain-English Accuracy Explainer Banner */}
-            <div className="bg-vg-surfaceLow border border-vg-border/70 rounded-xl px-5 py-4 flex items-start gap-3">
-              <Info className="w-5 h-5 text-vg-primary shrink-0 mt-0.5" />
-              <div className="text-xs text-vg-ink space-y-1">
-                <p className="font-semibold text-sm">
-                  Quick Guide: What do these scores mean?
-                </p>
-                <p className="text-vg-muted leading-relaxed">
-                  For every bottle photo, the AI outputs a <strong>Damage Score</strong>{" "}
-                  (higher means more unusual/damaged). During testing on{" "}
-                  <strong>83 real MVTec AD bottle photos</strong>, good bottles scored{" "}
-                  <code className="font-mono text-vg-passInk">0.014 – 0.024</code> and broken
-                  or dirty bottles scored{" "}
-                  <code className="font-mono text-vg-defectInk">0.034 – 0.154</code>. So the{" "}
-                  <strong>Cutoff Limit</strong> sits safely in the middle at{" "}
-                  <code className="font-mono font-bold">0.0292</code>.
-                </p>
-              </div>
-            </div>
-
-            {/* Plain-English Test Score Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <ExplainScoreCard
-                title="Correctly Sorted Bottles"
-                bigValue={accuracy !== null ? `${(accuracy * 100).toFixed(0)}%` : "—"}
-                plain="Sorted 83 out of 83 unseen test bottles into Good vs. Defect with zero mistakes."
-                tech={`Technical: Accuracy ${accuracy !== null ? (accuracy * 100).toFixed(2) + "%" : "—"} · Image AUROC ${imageAuroc !== null ? imageAuroc.toFixed(4) : "—"}`}
-              />
-              <ExplainScoreCard
-                title="Damage Highlight Accuracy"
-                bigValue={pixelAuroc !== null ? `${(pixelAuroc * 100).toFixed(1)}%` : "—"}
-                plain="How accurately the red heatmap lands right on top of the real crack or stain."
-                tech={`Technical: Pixel AUROC ${pixelAuroc !== null ? pixelAuroc.toFixed(4) : "—"}`}
-              />
-              <ExplainScoreCard
-                title="Reliability Score (F1)"
-                bigValue={bestF1 !== null ? `${(bestF1 * 100).toFixed(0)}%` : "—"}
-                plain="Balances catching real defects (no misses) and avoiding false alarms on good items."
-                tech={`Technical: F1 Score ${bestF1 !== null ? bestF1.toFixed(4) : "—"}`}
-              />
-            </div>
-
-            {perDefect && (
-              <div className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 space-y-3">
-                <h2 className="font-headline text-base font-semibold">
-                  Test Results by Bottle Condition (83 Real Photos)
-                </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {Object.entries(perDefect).map(([name, resultText]) => {
-                    const isGood = name === "good";
-                    return (
-                      <div
-                        key={name}
-                        className={`rounded-lg border px-4 py-3 ${
-                          isGood
-                            ? "bg-vg-passBg/40 border-vg-pass/25"
-                            : "bg-vg-defectBg/40 border-vg-defect/25"
-                        }`}
-                      >
-                        <div className="text-xs font-medium text-vg-muted">
-                          {formatDefectLabel(name)}
-                        </div>
-                        <div
-                          className={`font-headline text-lg font-bold mt-0.5 ${
-                            isGood ? "text-vg-passInk" : "text-vg-defectInk"
-                          }`}
-                        >
-                          {resultText}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <div className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-headline text-base font-semibold">
-                      Speed Comparison (Lower ms = Faster)
-                    </h2>
-                    <p className="text-xs text-vg-muted">
-                      Average time to check 1 photo on this laptop CPU
-                    </p>
-                  </div>
-                </div>
-                <BenchmarkBarChart rows={benchmarkRows} />
-              </div>
-
-              <div className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 space-y-3">
-                <div>
-                  <h2 className="font-headline text-base font-semibold">
-                    Recent Scans vs. Cutoff Line
-                  </h2>
-                  <p className="text-xs text-vg-muted">
-                    Points below the dashed line pass · Points above are flagged as defects
-                  </p>
-                </div>
-                <ScoreTrendChart
-                  trend={analytics?.recent_trend ?? []}
-                  threshold={model?.threshold}
-                />
-              </div>
             </div>
           </div>
         )}
 
         {/* HISTORY TAB */}
         {activeTab === "history" && (
-          <div className="bg-vg-surface border border-vg-border/70 rounded-xl overflow-hidden">
-            <div className="p-4 border-b border-vg-border/60 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    ["ALL", "All"],
-                    ["PASS", "Passed (Good)"],
-                    ["DEFECT", "Defects Found"],
-                    ["UNCERTAIN", "Needs Review"],
-                  ] as const
-                ).map(([val, label]) => (
+          <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-slate-100">
+              <div className="flex items-center gap-1.5">
+                {(["ALL", "PASS", "DEFECT", "UNCERTAIN"] as const).map((status) => (
                   <button
-                    key={val}
+                    key={status}
                     type="button"
-                    onClick={() => setHistoryFilter(val)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
-                      historyFilter === val
-                        ? "bg-vg-surfaceLow border-vg-primary/40 text-vg-primary"
-                        : "bg-vg-surface border-vg-border/70 text-vg-muted hover:text-vg-ink"
+                    onClick={() => setHistoryFilter(status)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                      historyFilter === status
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
                     }`}
                   >
-                    {label}
+                    {status === "ALL"
+                      ? "All"
+                      : status === "PASS"
+                        ? "Pass"
+                        : status === "DEFECT"
+                          ? "Defect"
+                          : "Review"}
                   </button>
                 ))}
               </div>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-vg-muted absolute left-3 top-1/2 -translate-y-1/2" />
+
+              <div className="relative w-full sm:w-64">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search ID, file, label..."
-                  className="pl-8 pr-3 py-1.5 rounded-lg bg-vg-bg border border-vg-border text-xs text-vg-ink focus:outline-none focus:border-vg-primary"
+                  placeholder="Search ID or source..."
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>
             </div>
+
             <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead className="bg-vg-surfaceLow/60 border-b border-vg-border/70 text-vg-muted text-xs">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
                   <tr>
-                    <th className="px-4 py-3 text-left font-medium">Scan ID</th>
-                    <th className="px-4 py-3 text-left font-medium">Result</th>
-                    <th className="px-4 py-3 text-left font-medium">Real Label</th>
-                    <th className="px-4 py-3 text-right font-medium">Damage Score</th>
-                    <th className="px-4 py-3 text-right font-medium">Cutoff Limit</th>
-                    <th className="px-4 py-3 text-right font-medium">Time Taken</th>
-                    <th className="px-4 py-3 text-left font-medium">Source</th>
-                    <th className="px-4 py-3 text-right font-medium">When</th>
+                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th className="px-4 py-2.5 font-medium">Inspection</th>
+                    <th className="px-4 py-2.5 font-medium">Score</th>
+                    <th className="px-4 py-2.5 font-medium">Confidence</th>
+                    <th className="px-4 py-2.5 font-medium">Speed</th>
+                    <th className="px-4 py-2.5 font-medium">Source</th>
+                    <th className="px-4 py-2.5 font-medium">Time</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-vg-border/40">
-                  {filteredHistory.map((row) => (
-                    <tr
-                      key={row.inspection_id}
-                      onClick={() => {
-                        setSelected(row);
-                        setActiveTab("inspect");
-                      }}
-                      className="hover:bg-vg-surfaceLow/50 cursor-pointer transition"
-                    >
-                      <td className="px-4 py-3 font-mono text-xs text-vg-primary tabular-nums">
-                        {row.inspection_id}
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={row.status} />
-                      </td>
-                      <td className="px-4 py-3 text-xs text-vg-ink">
-                        {formatDefectLabel(row.label_hint) || "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
-                        {row.anomaly_score.toFixed(4)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs text-vg-muted tabular-nums">
-                        {row.threshold.toFixed(4)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
-                        {row.inference_ms.toFixed(0)} ms
-                      </td>
-                      <td className="px-4 py-3 text-xs text-vg-muted">
-                        {friendlySource(row.source)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-xs text-vg-muted tabular-nums">
-                        {formatTime(row.timestamp)}
-                      </td>
-                    </tr>
-                  ))}
-                  {!filteredHistory.length && (
+                <tbody className="divide-y divide-slate-100">
+                  {filteredHistory.length === 0 ? (
                     <tr>
-                      <td
-                        colSpan={8}
-                        className="px-4 py-10 text-center text-sm text-vg-muted"
-                      >
-                        No matching scans found.
+                      <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                        No matching inspections.
                       </td>
                     </tr>
+                  ) : (
+                    filteredHistory.map((row) => (
+                      <tr
+                        key={row.inspection_id}
+                        onClick={() => {
+                          setSelected(row);
+                          setActiveTab("inspect");
+                        }}
+                        className="cursor-pointer hover:bg-slate-50 transition-colors"
+                      >
+                        <td className="px-4 py-2.5">
+                          <StatusBadge status={row.status} />
+                        </td>
+                        <td className="px-4 py-2.5 font-medium text-slate-900">
+                          {row.inspection_id}
+                          <span className="ml-2 font-mono text-[11px] font-normal text-slate-400">
+                            {row.image_filename}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">
+                          {row.anomaly_score.toFixed(4)}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">
+                          {Math.round(row.confidence * 100)}%
+                        </td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-700">
+                          {row.inference_ms.toFixed(1)} ms
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-500">
+                          {formatSource(row.source)}
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-400">
+                          {formatTime(row.timestamp)}
+                        </td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
@@ -1090,162 +662,111 @@ export default function VisionGuardDashboard() {
           </div>
         )}
 
-        {/* LAPTOP HEALTH TAB */}
-        {activeTab === "device" && (
-          <div className="flex flex-col gap-5">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <MetricCard
-                label="CPU Usage"
-                value={`${metrics?.current?.cpu_percent ?? 0}%`}
-                hint="How busy the processor is"
-              />
-              <MetricCard
-                label="Memory (RAM) Used"
-                value={`${metrics?.current?.memory_percent ?? 0}%`}
-                hint={`${Math.round(metrics?.current?.memory_used_mb ?? 0)} MB currently used`}
-              />
-              <MetricCard
-                label="Est. Check Speed"
-                value={`${metrics?.current?.fps ?? 0} / sec`}
-                hint="Approx. images per second"
-                valueClass="text-vg-primary"
-              />
-              <MetricCard
-                label="CPU Temperature"
-                value={
-                  metrics?.current?.temperature_c != null
-                    ? `${metrics.current.temperature_c} °C`
-                    : "N/A"
-                }
-                hint="Windows doesn't share temp here"
-              />
+        {/* SYSTEM TAB */}
+        {activeTab === "system" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <Layers className="h-3.5 w-3.5" />
+                  Active Model
+                </div>
+                <div className="flex items-baseline justify-between">
+                  <div className="text-base font-semibold text-slate-900">
+                    {model?.backbone || "Not loaded"}
+                  </div>
+                  <span className="font-mono text-xs text-slate-500 uppercase">
+                    {model?.active_runtime || "—"} · {model?.model_size_mb ?? "—"} MB
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
+                  <div>
+                    <div className="text-slate-400">Image AUROC</div>
+                    <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                      {imageAuroc !== null ? `${(imageAuroc * 100).toFixed(1)}%` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">Pixel AUROC</div>
+                    <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                      {pixelAuroc !== null ? `${(pixelAuroc * 100).toFixed(1)}%` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">Best F1</div>
+                    <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                      {bestF1 !== null ? `${(bestF1 * 100).toFixed(1)}%` : "—"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <Cpu className="h-3.5 w-3.5" />
+                  Host Machine
+                </div>
+                <div className="text-xs text-slate-600 truncate">
+                  {health?.hardware || "Detecting hardware..."}
+                </div>
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
+                  <div>
+                    <div className="text-slate-400">CPU</div>
+                    <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                      {metrics?.current ? `${metrics.current.cpu_percent}%` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">Memory</div>
+                    <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                      {metrics?.current ? `${metrics.current.memory_percent}%` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">Est. FPS</div>
+                    <div className="font-mono font-semibold text-slate-900 mt-0.5">
+                      {metrics?.current ? metrics.current.fps.toFixed(1) : "—"}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 space-y-3">
-              <div>
-                <h2 className="font-headline text-base font-semibold">
-                  Live Laptop Resource Graph
-                </h2>
-                <p className="text-xs text-vg-muted">
-                  Updates automatically while your USB camera or edge runner is streaming
-                </p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <div className="text-sm font-semibold text-slate-900">
+                  Recent Anomaly Scores
+                </div>
+                <ScoreTrendChart
+                  trend={analytics?.recent_trend ?? []}
+                  threshold={model?.threshold}
+                />
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <div className="text-sm font-semibold text-slate-900">
+                  Runtime Latency Comparison
+                </div>
+                <BenchmarkBarChart rows={benchmarkRows} />
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <HardDrive className="h-4 w-4 text-slate-500" />
+                Live CPU &amp; Memory
               </div>
               <TelemetryChart history={metrics?.history ?? []} />
-            </div>
-
-            <div className="bg-vg-surface border border-vg-border/70 rounded-xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-vg-border/60">
-                <h2 className="font-headline text-base font-semibold">
-                  Connected Cameras &amp; Devices
-                </h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead className="bg-vg-surfaceLow/60 border-b border-vg-border/70 text-vg-muted text-xs">
-                    <tr>
-                      <th className="px-5 py-3 text-left font-medium">Device ID</th>
-                      <th className="px-5 py-3 text-left font-medium">Name</th>
-                      <th className="px-5 py-3 text-left font-medium">Hardware</th>
-                      <th className="px-5 py-3 text-left font-medium">Status</th>
-                      <th className="px-5 py-3 text-right font-medium">Last Active</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-vg-border/40">
-                    {(metrics?.devices ?? []).map((dev) => (
-                      <tr key={dev.device_id}>
-                        <td className="px-5 py-3 font-mono text-xs text-vg-primary">
-                          {dev.device_id}
-                        </td>
-                        <td className="px-5 py-3 text-xs">{dev.device_name}</td>
-                        <td className="px-5 py-3 text-xs text-vg-muted">
-                          {dev.hardware_info || "—"}
-                        </td>
-                        <td className="px-5 py-3">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-vg-passBg text-vg-passInk">
-                            {dev.status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 text-right text-xs text-vg-muted tabular-nums">
-                          {formatTime(dev.last_seen)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
             </div>
           </div>
         )}
       </main>
-    </div>
-  );
-}
 
-function MetricCard({
-  label,
-  value,
-  hint,
-  valueClass = "text-vg-ink",
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  valueClass?: string;
-}) {
-  return (
-    <article className="bg-vg-surface border border-vg-border/70 rounded-xl px-5 py-4 flex flex-col justify-between gap-1 h-full">
-      <span className="font-body text-xs font-medium text-vg-muted">{label}</span>
-      <span
-        className={`font-headline text-[24px] font-semibold leading-tight tracking-[-0.25px] tabular-nums ${valueClass}`}
-      >
-        {value}
-      </span>
-      {hint && <span className="text-[11px] text-vg-muted">{hint}</span>}
-    </article>
-  );
-}
-
-function SubMetric({
-  label,
-  hint,
-  value,
-}: {
-  label: string;
-  hint?: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-lg bg-vg-surfaceLow/60 border border-vg-border/50 px-3 py-2.5">
-      <div className="text-xs font-medium text-vg-muted">{label}</div>
-      <div className="font-mono text-sm font-bold text-vg-ink mt-0.5 tabular-nums">
-        {value}
-      </div>
-      {hint && <div className="text-[11px] text-vg-muted">{hint}</div>}
-    </div>
-  );
-}
-
-function ExplainScoreCard({
-  title,
-  bigValue,
-  plain,
-  tech,
-}: {
-  title: string;
-  bigValue: string;
-  plain: string;
-  tech: string;
-}) {
-  return (
-    <div className="bg-vg-surface border border-vg-border/70 rounded-xl p-5 flex flex-col gap-2">
-      <div className="text-xs font-medium text-vg-muted">{title}</div>
-      <div className="font-headline text-3xl font-bold text-vg-primary tabular-nums">
-        {bigValue}
-      </div>
-      <p className="text-xs text-vg-ink leading-relaxed">{plain}</p>
-      <p className="text-[11px] font-mono text-vg-muted pt-1 border-t border-vg-border/40">
-        {tech}
-      </p>
+      <TrainProductModal
+        open={trainModalOpen}
+        onClose={() => setTrainModalOpen(false)}
+        onTrained={refreshAll}
+      />
     </div>
   );
 }

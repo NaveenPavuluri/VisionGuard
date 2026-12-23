@@ -1,4 +1,4 @@
-"""Inference service wrapper around VisionGuardONNX with 3-state decision logic."""
+"""Inference service wrapper around VisionGuardONNX with multi-product support."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 from typing import Any, Literal, Optional
 
-import cv2
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -17,11 +16,12 @@ ML_DIR = PROJECT_ROOT / "ml"
 if str(ML_DIR) not in sys.path:
     sys.path.insert(0, str(ML_DIR))
 
+from enroll_product import enroll_product_from_frames, sanitize_product_slug  # noqa: E402
 from inference_onnx import VisionGuardONNX  # noqa: E402
 
 
 class InferenceService:
-    """Thread-safe wrapper managing FP32 / INT8 ONNX VisionGuard engines."""
+    """Thread-safe wrapper managing multi-product FP32 / INT8 ONNX VisionGuard engines."""
 
     def __init__(
         self,
@@ -30,8 +30,11 @@ class InferenceService:
         uncertain_margin_ratio: float = 0.03,
     ) -> None:
         self.category = category
-        mvtec_dir = ML_DIR / "weights_mvtec"
-        self.weights_dir = weights_dir or (mvtec_dir if mvtec_dir.exists() else (ML_DIR / "weights"))
+        self.products_dir = ML_DIR / "weights_products"
+        self.mvtec_dir = ML_DIR / "weights_mvtec"
+        self.fallback_dir = ML_DIR / "weights"
+        self.custom_data_dir = ML_DIR / "data_custom"
+        self.custom_weights_dir = weights_dir
         self.uncertain_margin_ratio = uncertain_margin_ratio
         self._lock = threading.Lock()
         self.active_runtime: Literal["fp32", "int8"] = "fp32"
@@ -39,13 +42,60 @@ class InferenceService:
         self.load_error: Optional[str] = None
         self.try_load_best()
 
-    def _model_paths(self) -> dict[str, Path]:
+    def _search_dirs(self) -> list[Path]:
+        if self.custom_weights_dir is not None:
+            return [self.custom_weights_dir]
+        return [d for d in (self.products_dir, self.mvtec_dir, self.fallback_dir) if d.exists()]
+
+    def _resolve_weights_dir(self, category: Optional[str] = None) -> Path:
+        cat = category or self.category
+        for d in self._search_dirs():
+            if (d / f"{cat}_config.json").exists():
+                return d
+        if self.mvtec_dir.exists():
+            return self.mvtec_dir
+        return self.fallback_dir
+
+    def _model_paths(self, category: Optional[str] = None) -> dict[str, Path]:
+        cat = category or self.category
+        wdir = self._resolve_weights_dir(cat)
         return {
-            "config": self.weights_dir / f"{self.category}_config.json",
-            "fp32": self.weights_dir / f"visionguard_{self.category}.onnx",
-            "int8": self.weights_dir / f"visionguard_{self.category}_int8.onnx",
-            "pytorch": self.weights_dir / f"{self.category}_mobilevitv2_100.pth",
+            "config": wdir / f"{cat}_config.json",
+            "fp32": wdir / f"visionguard_{cat}.onnx",
+            "int8": wdir / f"visionguard_{cat}_int8.onnx",
         }
+
+    def list_products(self) -> list[dict[str, Any]]:
+        seen: dict[str, dict[str, Any]] = {}
+        for d in self._search_dirs():
+            for cfg_path in sorted(d.glob("*_config.json")):
+                cat = cfg_path.name[: -len("_config.json")]
+                if cat in seen:
+                    continue
+                fp32_exists = (d / f"visionguard_{cat}.onnx").exists()
+                int8_exists = (d / f"visionguard_{cat}_int8.onnx").exists()
+                if not fp32_exists and not int8_exists:
+                    continue
+                try:
+                    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                runtimes = []
+                if fp32_exists:
+                    runtimes.append("fp32")
+                if int8_exists:
+                    runtimes.append("int8")
+                seen[cat] = {
+                    "category": cat,
+                    "display_name": cfg.get("display_name")
+                    or cat.replace("_", " ").title(),
+                    "backbone": cfg.get("backbone", "unknown"),
+                    "dataset": cfg.get("dataset", ""),
+                    "threshold": cfg.get("threshold"),
+                    "runtimes": runtimes,
+                    "is_active": cat == self.category,
+                }
+        return list(seen.values())
 
     def available_runtimes(self) -> list[str]:
         paths = self._model_paths()
@@ -64,8 +114,28 @@ class InferenceService:
         for runtime in ("fp32", "int8"):
             if paths[runtime].exists():
                 return self.load_runtime(runtime)
-        self.load_error = f"No exported ONNX model found in {self.weights_dir}"
+        self.load_error = f"No exported ONNX model found for '{self.category}'"
         return False
+
+    def switch_product(self, category: str) -> bool:
+        slug = sanitize_product_slug(category)
+        paths = self._model_paths(slug)
+        if not paths["config"].exists():
+            raise FileNotFoundError(f"Product model '{slug}' not found.")
+        self.category = slug
+        return self.try_load_best()
+
+    def train_product(self, product_name: str, frames_bgr: list[np.ndarray]) -> dict[str, Any]:
+        target_dir = self.custom_weights_dir or self.products_dir
+        summary = enroll_product_from_frames(
+            product_name=product_name,
+            frames_bgr=frames_bgr,
+            weights_dir=target_dir,
+            custom_data_dir=self.custom_data_dir,
+        )
+        self.category = summary["category"]
+        self.try_load_best()
+        return summary
 
     def load_runtime(self, runtime: Literal["fp32", "int8"]) -> bool:
         paths = self._model_paths()
@@ -96,6 +166,8 @@ class InferenceService:
             "loaded": loaded,
             "error": self.load_error,
             "category": self.category,
+            "display_name": config.get("display_name")
+            or self.category.replace("_", " ").title(),
             "backbone": config.get("backbone", "unknown"),
             "img_size": config.get("img_size", 224),
             "active_runtime": self.active_runtime if loaded else None,
@@ -107,7 +179,8 @@ class InferenceService:
         }
 
     def get_benchmark(self) -> dict[str, Any]:
-        bench_path = self.weights_dir / f"{self.category}_benchmark.json"
+        wdir = self._resolve_weights_dir()
+        bench_path = wdir / f"{self.category}_benchmark.json"
         if bench_path.exists():
             return json.loads(bench_path.read_text(encoding="utf-8"))
         return {"available": False, "rows": []}

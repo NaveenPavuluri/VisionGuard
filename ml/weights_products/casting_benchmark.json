@@ -1,0 +1,31 @@
+{
+  "available": true,
+  "category": "casting",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "frames": 60,
+  "max_map_diff_fp32": 5.5e-07,
+  "max_score_diff_fp32": 3e-08,
+  "score_drift_int8_vs_fp32": 0.00051174,
+  "rows": [
+    {
+      "runtime": "PyTorch FP32",
+      "size_mb": 11.67,
+      "mean_latency_ms": 88.81,
+      "fps": 11.26
+    },
+    {
+      "runtime": "ONNX FP32",
+      "size_mb": 12.1,
+      "mean_latency_ms": 47.34,
+      "fps": 21.12
+    },
+    {
+      "runtime": "ONNX INT8",
+      "size_mb": 4.16,
+      "mean_latency_ms": 32.26,
+      "fps": 31.0
+    }
+  ]
+}

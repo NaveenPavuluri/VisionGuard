@@ -1,0 +1,51 @@
+{
+  "category": "casting",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "method": "patchcore_memory_bank",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "coreset_size": 2048,
+  "topk_score": 16,
+  "threshold": 0.04906848073005676,
+  "threshold_f1": 0.04906848073005676,
+  "threshold_youden": 0.052871763706207275,
+  "map_norm_low": 0.01889478787779808,
+  "map_norm_high": 0.05653006583452225,
+  "score_min": 0.038094229996204376,
+  "score_max": 0.1421336531639099,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "metrics": {
+    "image_auroc": 0.8663,
+    "pixel_auroc": NaN,
+    "accuracy": 0.7857,
+    "precision": 0.7753,
+    "recall": 0.88,
+    "best_f1": 0.8244,
+    "int8_image_auroc": 0.8632,
+    "int8_best_f1": 0.8172,
+    "confusion_matrix": [
+      [
+        99,
+        51
+      ],
+      [
+        24,
+        176
+      ]
+    ],
+    "per_defect": {
+      "defect": "176/200 DEFECT",
+      "good": "99/150 PASS"
+    },
+    "fit_seconds": 65.0
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "available": true,
+  "category": "pill",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "frames": 60,
+  "max_map_diff_fp32": 4.2e-07,
+  "max_score_diff_fp32": 7e-08,
+  "score_drift_int8_vs_fp32": 0.00098361,
+  "rows": [
+    {
+      "runtime": "PyTorch FP32",
+      "size_mb": 11.67,
+      "mean_latency_ms": 50.39,
+      "fps": 19.85
+    },
+    {
+      "runtime": "ONNX FP32",
+      "size_mb": 12.1,
+      "mean_latency_ms": 28.89,
+      "fps": 34.61
+    },
+    {
+      "runtime": "ONNX INT8",
+      "size_mb": 4.16,
+      "mean_latency_ms": 19.35,
+      "fps": 51.69
+    }
+  ]
+}

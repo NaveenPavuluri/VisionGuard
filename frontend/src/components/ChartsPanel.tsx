@@ -17,11 +17,11 @@ import { formatTime } from "@/lib/api";
 
 const TOOLTIP_STYLE = {
   backgroundColor: "#FFFFFF",
-  border: "1px solid #C4C5D7",
+  border: "1px solid #E2E8F0",
   borderRadius: "8px",
   fontSize: "12px",
-  color: "#0B1C30",
-  boxShadow: "0 4px 12px rgba(11, 28, 48, 0.08)",
+  color: "#0F172A",
+  boxShadow: "0 4px 12px rgba(15, 23, 42, 0.06)",
 };
 
 export function ScoreTrendChart({
@@ -34,37 +34,36 @@ export function ScoreTrendChart({
   const data = trend.map((t) => ({
     id: t.inspection_id.replace("VG-", "#"),
     score: Number(t.anomaly_score.toFixed(4)),
-    latency: t.inference_ms,
     status: t.status,
   }));
 
   if (!data.length) {
     return (
-      <div className="h-60 flex items-center justify-center text-sm text-vg-muted border border-dashed border-vg-border rounded-lg bg-vg-surfaceLow/40">
-        Scan an item to see its damage score plotted against the cutoff line.
+      <div className="h-56 flex items-center justify-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+        No inspections recorded yet.
       </div>
     );
   }
 
   return (
-    <div className="h-64 w-full">
+    <div className="h-60 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 10, right: 16, left: -8, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#E0E1F4" />
-          <XAxis dataKey="id" stroke="#434655" fontSize={12} />
-          <YAxis stroke="#434655" fontSize={12} />
+        <LineChart data={data} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+          <XAxis dataKey="id" stroke="#64748B" fontSize={11} tickLine={false} />
+          <YAxis stroke="#64748B" fontSize={11} tickLine={false} />
           <Tooltip
             contentStyle={TOOLTIP_STYLE}
-            formatter={(val: number) => [val.toFixed(4), "Damage Score"]}
+            formatter={(val: number) => [val.toFixed(4), "Anomaly Score"]}
           />
           {typeof threshold === "number" && (
             <ReferenceLine
               y={threshold}
-              stroke="#B45309"
-              strokeDasharray="5 5"
+              stroke="#D97706"
+              strokeDasharray="4 4"
               label={{
-                value: `Cutoff ${threshold.toFixed(4)} (above = defect)`,
-                fill: "#78350F",
+                value: `Cutoff ${threshold.toFixed(4)}`,
+                fill: "#B45309",
                 fontSize: 11,
                 position: "insideTopRight",
               }}
@@ -73,11 +72,10 @@ export function ScoreTrendChart({
           <Line
             type="monotone"
             dataKey="score"
-            name="Damage Score"
-            stroke="#0037B0"
+            stroke="#2563EB"
             strokeWidth={2}
-            dot={{ r: 4, fill: "#0037B0" }}
-            activeDot={{ r: 5, fill: "#1D4ED8" }}
+            dot={{ r: 3, fill: "#2563EB" }}
+            activeDot={{ r: 5 }}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -88,39 +86,33 @@ export function ScoreTrendChart({
 export function BenchmarkBarChart({ rows }: { rows: BenchmarkRow[] }) {
   if (!rows.length) {
     return (
-      <div className="h-56 flex items-center justify-center text-sm text-vg-muted border border-dashed border-vg-border rounded-lg bg-vg-surfaceLow/40">
-        No speed comparison results found yet.
+      <div className="h-56 flex items-center justify-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+        No benchmark data available.
       </div>
     );
   }
 
   const data = rows.map((r) => ({
     ...r,
-    friendly:
-      r.runtime === "ONNX FP32"
-        ? "Standard (FP32)"
-        : r.runtime === "ONNX INT8"
-          ? "Compact (INT8)"
-          : "Original (PyTorch)",
+    label: r.runtime,
   }));
 
   return (
     <div className="h-60 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 10, right: 24, left: 4, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#E0E1F4" vertical={false} />
-          <XAxis dataKey="friendly" stroke="#434655" fontSize={12} interval={0} />
-          <YAxis stroke="#434655" fontSize={12} unit=" ms" width={56} />
+        <BarChart data={data} margin={{ top: 10, right: 16, left: -4, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+          <XAxis dataKey="label" stroke="#64748B" fontSize={11} tickLine={false} />
+          <YAxis stroke="#64748B" fontSize={11} unit=" ms" tickLine={false} />
           <Tooltip
             contentStyle={TOOLTIP_STYLE}
-            formatter={(val: number) => [`${val.toFixed(2)} ms per image`, "Time (lower = faster)"]}
+            formatter={(val: number) => [`${val.toFixed(2)} ms`, "Mean Latency"]}
           />
           <Bar
             dataKey="mean_latency_ms"
-            name="Time per Image (ms)"
-            fill="#0037B0"
+            fill="#0F172A"
             radius={[6, 6, 0, 0]}
-            maxBarSize={64}
+            maxBarSize={48}
             isAnimationActive={false}
           />
         </BarChart>
@@ -138,33 +130,33 @@ export function TelemetryChart({ history }: { history: DeviceMetric[] }) {
 
   if (!data.length) {
     return (
-      <div className="h-60 flex items-center justify-center text-sm text-vg-muted border border-dashed border-vg-border rounded-lg bg-vg-surfaceLow/40 px-4 text-center">
-        No live laptop usage samples yet. Start the camera or edge runner to stream CPU &amp; memory graphs.
+      <div className="h-56 flex items-center justify-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-xl bg-slate-50/50 text-center px-4">
+        No live telemetry stream yet. Start the edge runner to stream CPU &amp; RAM metrics.
       </div>
     );
   }
 
   return (
-    <div className="h-64 w-full">
+    <div className="h-60 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 10, right: 16, left: -8, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#E0E1F4" />
-          <XAxis dataKey="time" stroke="#434655" fontSize={12} />
-          <YAxis stroke="#434655" fontSize={12} domain={[0, 100]} unit="%" />
+        <LineChart data={data} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+          <XAxis dataKey="time" stroke="#64748B" fontSize={11} tickLine={false} />
+          <YAxis stroke="#64748B" fontSize={11} domain={[0, 100]} unit="%" tickLine={false} />
           <Tooltip contentStyle={TOOLTIP_STYLE} />
           <Line
             type="monotone"
             dataKey="cpu"
-            name="CPU Usage %"
-            stroke="#0037B0"
+            name="CPU %"
+            stroke="#2563EB"
             strokeWidth={2}
             dot={false}
           />
           <Line
             type="monotone"
             dataKey="ram"
-            name="Memory (RAM) %"
-            stroke="#006A61"
+            name="RAM %"
+            stroke="#059669"
             strokeWidth={2}
             dot={false}
           />

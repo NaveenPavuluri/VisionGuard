@@ -17,11 +17,13 @@ env/
 ml/data/
 ml/data_mock/
 ml/data_usb/
+ml/data_custom/
 
 # Model binary weights (keep *_config.json and *_benchmark.json tracked!)
 *.pth
 *.pt
 *.onnx
+*.onnx.data
 *.engine
 *.trt
 

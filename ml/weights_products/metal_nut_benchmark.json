@@ -1,0 +1,31 @@
+{
+  "available": true,
+  "category": "metal_nut",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "frames": 60,
+  "max_map_diff_fp32": 3.7e-07,
+  "max_score_diff_fp32": 0.0,
+  "score_drift_int8_vs_fp32": 5.174e-05,
+  "rows": [
+    {
+      "runtime": "PyTorch FP32",
+      "size_mb": 11.67,
+      "mean_latency_ms": 52.31,
+      "fps": 19.12
+    },
+    {
+      "runtime": "ONNX FP32",
+      "size_mb": 12.1,
+      "mean_latency_ms": 30.08,
+      "fps": 33.24
+    },
+    {
+      "runtime": "ONNX INT8",
+      "size_mb": 4.16,
+      "mean_latency_ms": 19.11,
+      "fps": 52.34
+    }
+  ]
+}

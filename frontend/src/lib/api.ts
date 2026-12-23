@@ -130,6 +130,21 @@ export interface SampleItem {
   filename: string;
 }
 
+export interface ProductInfo {
+  category: string;
+  display_name: string;
+  backbone: string;
+  dataset: string;
+  threshold: number | null;
+  runtimes: Array<"fp32" | "int8">;
+  is_active: boolean;
+}
+
+export interface ProductsResponse {
+  active: string;
+  products: ProductInfo[];
+}
+
 export async function fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { cache: "no-store", ...init });
   if (!res.ok) {

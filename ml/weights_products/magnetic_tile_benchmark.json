@@ -1,0 +1,31 @@
+{
+  "available": true,
+  "category": "magnetic_tile",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "frames": 60,
+  "max_map_diff_fp32": 3.9e-07,
+  "max_score_diff_fp32": 7e-08,
+  "score_drift_int8_vs_fp32": 0.00075579,
+  "rows": [
+    {
+      "runtime": "PyTorch FP32",
+      "size_mb": 11.67,
+      "mean_latency_ms": 57.01,
+      "fps": 17.54
+    },
+    {
+      "runtime": "ONNX FP32",
+      "size_mb": 12.1,
+      "mean_latency_ms": 29.9,
+      "fps": 33.45
+    },
+    {
+      "runtime": "ONNX INT8",
+      "size_mb": 4.16,
+      "mean_latency_ms": 20.63,
+      "fps": 48.48
+    }
+  ]
+}

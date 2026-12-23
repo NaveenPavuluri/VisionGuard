@@ -28,7 +28,12 @@ from fastapi.responses import FileResponse
 
 from database import VisionGuardDB, utc_now_iso
 from inference_service import InferenceService
-from schemas import DeviceTelemetryIn, RuntimeSwitchRequest, SampleDetectRequest
+from schemas import (
+    DeviceTelemetryIn,
+    ProductSelectRequest,
+    RuntimeSwitchRequest,
+    SampleDetectRequest,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
@@ -315,6 +320,50 @@ async def switch_runtime(req: RuntimeSwitchRequest) -> dict[str, Any]:
     status = service.get_status()
     await ws_manager.broadcast({"type": "model_status", "payload": status})
     return status
+
+
+@app.get("/products")
+def list_products() -> dict[str, Any]:
+    return {
+        "active": service.category,
+        "products": service.list_products(),
+    }
+
+
+@app.post("/products/select")
+async def select_product(req: ProductSelectRequest) -> dict[str, Any]:
+    try:
+        service.switch_product(req.category)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    status = service.get_status()
+    await ws_manager.broadcast({"type": "model_status", "payload": status})
+    return status
+
+
+@app.post("/products/train")
+async def train_product(
+    product_name: str = Form(...),
+    files: list[UploadFile] = File(...),
+) -> dict[str, Any]:
+    frames: list[np.ndarray] = []
+    for f in files:
+        raw = await f.read()
+        if not raw:
+            continue
+        frames.append(_decode_image_bytes(raw))
+    if len(frames) < 3:
+        raise HTTPException(
+            status_code=400,
+            detail="Capture at least 3 normal (good) frames to train a product model.",
+        )
+    try:
+        summary = await asyncio.to_thread(service.train_product, product_name, frames)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    status = service.get_status()
+    await ws_manager.broadcast({"type": "model_status", "payload": status})
+    return {"summary": summary, "model": status}
 
 
 @app.post("/metrics/ingest")

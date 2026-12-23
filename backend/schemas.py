@@ -51,3 +51,7 @@ class SampleDetectRequest(BaseModel):
     sample_path: str
     product_id: str = "PRODUCT-001"
     device_id: str = "LAPTOP-EDGE-01"
+
+
+class ProductSelectRequest(BaseModel):
+    category: str

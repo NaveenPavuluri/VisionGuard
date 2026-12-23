@@ -1,0 +1,31 @@
+{
+  "available": true,
+  "category": "welding",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "frames": 60,
+  "max_map_diff_fp32": 6e-07,
+  "max_score_diff_fp32": 1.6e-07,
+  "score_drift_int8_vs_fp32": 0.00188921,
+  "rows": [
+    {
+      "runtime": "PyTorch FP32",
+      "size_mb": 11.67,
+      "mean_latency_ms": 73.4,
+      "fps": 13.62
+    },
+    {
+      "runtime": "ONNX FP32",
+      "size_mb": 12.1,
+      "mean_latency_ms": 38.84,
+      "fps": 25.75
+    },
+    {
+      "runtime": "ONNX INT8",
+      "size_mb": 4.16,
+      "mean_latency_ms": 27.84,
+      "fps": 35.91
+    }
+  ]
+}

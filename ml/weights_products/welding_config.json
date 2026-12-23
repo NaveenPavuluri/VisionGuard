@@ -1,0 +1,41 @@
+{
+  "category": "welding",
+  "display_name": "Welding",
+  "backbone": "tiny_vit_5m_224 (Spatial ViT)",
+  "method": "supervised_spatial_vit",
+  "dataset": "Kaggle Welding Defect (1,619 train / 126 test)",
+  "img_size": 224,
+  "threshold": 0.26,
+  "map_norm_low": 0.15,
+  "map_norm_high": 0.85,
+  "score_min": 0.0,
+  "score_max": 1.0,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "metrics": {
+    "image_auroc": 0.9962,
+    "accuracy": 0.9524,
+    "precision": 0.9848,
+    "recall": 0.9286,
+    "best_f1": 0.9559,
+    "confusion_matrix": [
+      [
+        55,
+        1
+      ],
+      [
+        5,
+        65
+      ]
+    ],
+    "fit_seconds": 1815.8
+  }
+}

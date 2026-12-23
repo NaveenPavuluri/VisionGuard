@@ -1,0 +1,54 @@
+{
+  "category": "metal_nut",
+  "backbone": "tiny_vit_5m_224 (PatchCore)",
+  "method": "patchcore_memory_bank",
+  "dataset": "MVTec AD (real)",
+  "img_size": 224,
+  "coreset_size": 2048,
+  "topk_score": 16,
+  "threshold": 0.04190002754330635,
+  "threshold_f1": 0.04190002754330635,
+  "threshold_youden": 0.04190002754330635,
+  "map_norm_low": 0.013554406352341175,
+  "map_norm_high": 0.06234203651547432,
+  "score_min": 0.029041986912488937,
+  "score_max": 0.10085435211658478,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "metrics": {
+    "image_auroc": 1.0,
+    "pixel_auroc": 0.9818,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "best_f1": 1.0,
+    "int8_image_auroc": 1.0,
+    "int8_best_f1": 1.0,
+    "confusion_matrix": [
+      [
+        22,
+        0
+      ],
+      [
+        0,
+        93
+      ]
+    ],
+    "per_defect": {
+      "bent": "25/25 DEFECT",
+      "color": "22/22 DEFECT",
+      "flip": "23/23 DEFECT",
+      "good": "22/22 PASS",
+      "scratch": "23/23 DEFECT"
+    },
+    "fit_seconds": 30.6
+  }
+}
